@@ -1,7 +1,28 @@
+import re
 from django import forms
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import AuthenticationForm
 from .models import Profile
+
+# Email rules: name letter tho start avvali (min 3 chars), domain words letter tho start avvali,
+# ending letters matrame (madhu@1022.com reject avtundi)
+EMAIL_PATTERN = re.compile(r'^[a-z][a-z0-9._%+-]{2,}@(?:[a-z][a-z0-9-]*\.)+[a-z]{2,}$')
+PHONE_PATTERN = re.compile(r'^[6-9]\d{9}$')
+
+
+def validate_proper_email(email):
+    email = (email or '').strip().lower()
+    if not EMAIL_PATTERN.match(email) or '..' in email:
+        raise forms.ValidationError("Enter a valid email such as name@gmail.com")
+    return email
+
+
+def validate_phone(phone):
+    phone = re.sub(r'[\s-]', '', phone or '')
+    if not PHONE_PATTERN.match(phone):
+        raise forms.ValidationError("Enter a valid 10-digit mobile number.")
+    return phone
+
 
 class UserRegistrationForm(forms.ModelForm):
     password = forms.CharField(
@@ -39,10 +60,13 @@ class UserRegistrationForm(forms.ModelForm):
         }
 
     def clean_email(self):
-        email = self.cleaned_data.get('email')
+        email = validate_proper_email(self.cleaned_data.get('email'))
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("An account with this email already exists.")
         return email
+
+    def clean_phone_number(self):
+        return validate_phone(self.cleaned_data.get('phone_number'))
 
     def clean(self):
         cleaned_data = super().clean()
@@ -53,6 +77,7 @@ class UserRegistrationForm(forms.ModelForm):
             self.add_error('confirm_password', "Passwords do not match.")
         return cleaned_data
 
+
 class UserUpdateForm(forms.ModelForm):
     class Meta:
         model = User
@@ -62,6 +87,13 @@ class UserUpdateForm(forms.ModelForm):
             'last_name': forms.TextInput(attrs={'class': 'form-control'}),
             'email': forms.EmailInput(attrs={'class': 'form-control'}),
         }
+
+    def clean_email(self):
+        email = validate_proper_email(self.cleaned_data.get('email'))
+        if User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("This email is already used by another account.")
+        return email
+
 
 class ProfileUpdateForm(forms.ModelForm):
     class Meta:
@@ -78,6 +110,10 @@ class ProfileUpdateForm(forms.ModelForm):
             'emergency_contact_name': forms.TextInput(attrs={'class': 'form-control'}),
             'emergency_contact_phone': forms.TextInput(attrs={'class': 'form-control'}),
         }
+
+    def clean_phone_number(self):
+        return validate_phone(self.cleaned_data.get('phone_number'))
+
 
 class CustomAuthenticationForm(AuthenticationForm):
     username = forms.CharField(widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Username or Email'}))
